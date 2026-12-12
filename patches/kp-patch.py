@@ -158,6 +158,27 @@ RENDERER_PATCHES = [
 		"each whole width draw at that width. Even widths - all the stock lasers use "
 		"4 or 16 - are unchanged.",
 	),
+	Patch(
+		# the qglGetString(GL_EXTENSIONS) call; the log call to drop sits 39 bytes
+		# later at the same distance in both renderers - only the GOT offsets in
+		# between differ, and not their instruction lengths.
+		"gllog",
+		bytes.fromhex("68031f00008b00ffd089c1"), 39,
+		bytes.fromhex("ffd0"), bytes.fromhex("9090"),
+		"R_Init announces the driver on the console through the engine's log "
+		"function - refimport slot 6, which formats each message with vsprintf "
+		"into a 4096-byte stack buffer. GL_VENDOR, GL_RENDERER and GL_VERSION "
+		"are a few dozen bytes, but GL_EXTENSIONS is the driver's entire "
+		"extension list: several kilobytes on a modern card, past the 4079 "
+		"bytes the format leaves room for, so the vsprintf runs off the end of "
+		"the buffer and corrupts the stack before the first frame is drawn. "
+		"Replacing the vsprintf with a bounded one would need new code and a "
+		"jump out of line to reach it, so the call is simply dropped instead: "
+		"the three arguments it takes are absorbed by the add $0x20,%esp that "
+		"follows it either way, so the stack is untouched, and the extensions "
+		"were already stored in gl_config before the call - only the console "
+		"copy is lost.",
+	),
 ]
 
 VERSION_DOUBLE_OLD = bytes.fromhex("683333f33f6833333333")   # push 1.20 (two halves)
